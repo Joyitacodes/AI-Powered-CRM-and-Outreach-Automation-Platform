@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
-
+import { FALLBACK_SUPPRESSION_LIST } from '../../api/approvals'
+import { can, ROLES } from '../../utils/roles'
 // API helpers (contract: GET/POST /suppression in contracts/openapi.yaml).
-// DELETE /suppression/{id} is not in the contract yet, so removal falls back
-// to a local-only removal when the backend lacks that endpoint.
+// DELETE /suppression/{id} is not in the contract yet; errors are shown to the user.
 async function listSuppression() {
   const list = await apiClient('/suppression', { method: 'GET' })
   return Array.isArray(list) ? list : []
@@ -17,21 +17,12 @@ async function addSuppression({ value, kind, reason }) {
 }
 
 async function removeSuppression(id, explanation) {
-  try {
-    await apiClient(`/suppression/${id}`, {
-      method: 'DELETE',
-      body: JSON.stringify({ explanation })
-    })
-    return { id, mock: false }
-  } catch (err) {
-    if (err.status === 404 || err.status === 405 || err.status === 0) {
-      return { id, mock: true }
-    }
-    throw err
-  }
+  return apiClient(`/suppression/${id}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ explanation })
+  })
 }
-import { FALLBACK_SUPPRESSION_LIST } from '../../api/approvals'
-import { can, ROLES } from '../../utils/roles'
+
 
 const KINDS = ['email', 'domain']
 const REASONS = ['unsubscribe', 'bounce', 'manual']
