@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
 import { FALLBACK_SUPPRESSION_LIST } from '../../api/approvals'
-import { can, ROLES } from '../../utils/roles'
+import { can } from '../../utils/roles'
 // API helpers (contract: GET/POST /suppression in contracts/openapi.yaml).
 // DELETE /suppression/{id} is not in the contract yet; errors are shown to the user.
 async function listSuppression() {
@@ -16,12 +16,7 @@ async function addSuppression({ value, kind, reason }) {
   })
 }
 
-async function removeSuppression(id, explanation) {
-  return apiClient(`/suppression/${id}`, {
-    method: 'DELETE',
-    body: JSON.stringify({ explanation })
-  })
-}
+const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true'
 
 
 const KINDS = ['email', 'domain']
@@ -84,7 +79,7 @@ const errorText = { color: '#dc2626', fontSize: '13px', margin: 0 }
 
 export default function SuppressionPage({ currentUser }) {
   const role = currentUser?.role
-  const isAdmin = role === ROLES.ADMIN
+  const isAdmin = can(role, 'manage_users') // admin-only permission in utils/roles.js
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -183,15 +178,18 @@ export default function SuppressionPage({ currentUser }) {
     }
   }
 
-  async function handleRemove(e) {
+    async function handleRemove(e) {
     e.preventDefault()
     if (!isAdmin) return
-    if (explanation.trim().length < 10) {
-      return setRemoveError('Please write an explanation (at least 10 characters).')
+    if (!explanation.trim()) {
+      return setRemoveError('A written explanation is required.')
     }
     setSaving(true)
     try {
-      if (!offline) await removeSuppression(target.id, explanation.trim())
+      if (!offline && !USE_MOCKS) {
+        setRemoveError('Removing entries is not supported yet: the backend has no delete endpoint.')
+        return
+      }
       setItems((prev) => prev.filter((i) => i.id !== target.id))
       closeRemove()
     } catch (err) {
@@ -200,7 +198,6 @@ export default function SuppressionPage({ currentUser }) {
       setSaving(false)
     }
   }
-
   if (!can(role, 'manage_suppression')) {
     return (
       <div style={{ padding: '32px' }}>
